@@ -334,18 +334,18 @@ router.post('/bill-shinchuo', adminAuth, async (req, res) => {
     const details = workbook.addWorksheet('Details');
     details.columns = [
       { width: 5 }, { width: 14 }, { width: 20 }, { width: 25 }, { width: 18 }, { width: 18 },
-      { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 },
+      { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 16 }, { width: 14 },
     ];
-    details.getRow(1).values = ['NO', 'DATE', 'BUYER', 'ITEM', 'CHASSIS', 'AUCTIONS ID', 'DELIVERY COMPANY', 'TRACKING', 'PURCHASED PRICE', 'DELIVERY CHARGES', 'BANK CHARGES', 'COMMISSION', 'TOTAL'];
+    details.getRow(1).values = ['NO', 'DATE', 'BUYER', 'ITEM', 'CHASSIS', 'AUCTIONS ID', 'DELIVERY COMPANY', 'TRACKING', 'PURCHASED PRICE', 'DELIVERY CHARGES', 'BANK CHARGES', 'COMMISSION', 'SHINCHUO COMMISSION', 'TOTAL'];
     headerStyle(details.getRow(1));
     rows.forEach((r, i) => {
       const row = details.getRow(2 + i);
       row.values = [
         i + 1, r.created_at ? new Date(r.created_at) : null, r.user_name, r.part_name, r.chassis || '', r.auction_id || '',
-        r.delivery_company || '', r.tracking_no || '', n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), totalCommission(r), lineTotal(r),
+        r.delivery_company || '', r.tracking_no || '', n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), n(r.commission), n(r.shinchuo_commission), lineTotal(r),
       ];
       row.getCell(2).numFmt = 'dd-mmm-yyyy';
-      [9, 10, 11, 12, 13].forEach(c => { row.getCell(c).numFmt = '¥#,##0'; });
+      [9, 10, 11, 12, 13, 14].forEach(c => { row.getCell(c).numFmt = '¥#,##0'; });
     });
 
     await db.query('UPDATE parts_purchases SET billed_to_shinchuo = true WHERE billed_to_shinchuo = false');
