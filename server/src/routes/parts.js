@@ -230,11 +230,11 @@ router.get('/export', adminAuth, async (req, res) => {
 });
 
 const n = (v) => Number(v) || 0;
-// Shinchuo's own commission only counts toward the row/bill total on Shinchuo's bill —
-// clients are never billed for Shinchuo's cut, just their own commission.
-const rowTotal = (r, includeShinchuo) =>
-  n(r.bid_price) + n(r.delivery_charges) + n(r.bank_charges) + (includeShinchuo ? n(r.shinchuo_commission) : 0) + n(r.commission);
-const lineTotal = (r) => rowTotal(r, false);
+// TOTAL always includes both commissions — it's the real cost of the item. The
+// `includeShinchuo` flag elsewhere only controls whether that's shown as one combined
+// COMMISION column (clients) or split into COMMISION + SHINCHUO COMMISION (Shinchuo's bill).
+const lineTotal = (r) => n(r.bid_price) + n(r.delivery_charges) + n(r.bank_charges) + n(r.shinchuo_commission) + n(r.commission);
+const rowTotal = (r) => lineTotal(r);
 const totalCommission = (r) => n(r.shinchuo_commission) + n(r.commission);
 const headerStyle = (row) => {
   row.font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -291,7 +291,7 @@ function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 
     let groupTotal = 0;
     while (i < rows.length && rows[i].user_name === buyer) {
       const row = summary.getRow(r);
-      const total = rowTotal(rows[i], includeShinchuo);
+      const total = rowTotal(rows[i]);
       groupTotal += total;
       grandTotal += total;
       row.font = { bold: true };
@@ -363,7 +363,7 @@ function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 
     } else {
       values.push(totalCommission(row));
     }
-    values.push(rowTotal(row, includeShinchuo));
+    values.push(rowTotal(row));
     rr.values = values;
     rr.font = { bold: true };
     rr.getCell(2).numFmt = 'dd-mmm-yyyy';
