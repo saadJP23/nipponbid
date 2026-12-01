@@ -34,7 +34,7 @@ CREATE TABLE users (
   contact_number  VARCHAR(30),
   country         VARCHAR(80),
   city            VARCHAR(80),
-  role            VARCHAR(10)  NOT NULL DEFAULT 'user'  CHECK (role IN ('user','admin')),
+  role            VARCHAR(10)  NOT NULL DEFAULT 'user'  CHECK (role IN ('user','admin','viewer')),
   type            VARCHAR(20)  NOT NULL DEFAULT 'ordinary' CHECK (type IN ('ordinary','dealer','agent')),
   status          VARCHAR(10)  NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP

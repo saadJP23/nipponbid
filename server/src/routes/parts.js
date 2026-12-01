@@ -9,6 +9,7 @@ const notify = async (userId, title, message, type, relatedId = null) => {
 
 router.post('/', auth, async (req, res) => {
   try {
+    if (req.user.role === 'viewer') return res.status(403).json({ message: 'This account is read-only' });
     const { part_name, part_description, chassis, delivered_to, platform_name, auction_id, quantity } = req.body;
     if (!part_name) return res.status(400).json({ message: 'part_name required' });
 
@@ -30,18 +31,23 @@ router.post('/', auth, async (req, res) => {
   }
 });
 
+// A 'viewer' account (e.g. Shinchuo) sees every client's purchases here instead of
+// just their own — read-only, enforced by blocking POST / and never granting adminAuth.
 router.get('/my', auth, async (req, res) => {
   try {
+    const isViewer = req.user.role === 'viewer';
     const { status, type, billed_to_client, page = 1, limit = 15 } = req.query;
-    let where = 'user_id = ?';
-    const params = [req.user.id];
-    if (status) { where += ' AND status = ?'; params.push(status); }
-    if (type) { where += ' AND type = ?'; params.push(type); }
-    if (billed_to_client !== undefined) { where += ' AND billed_to_client = ?'; params.push(billed_to_client === 'true'); }
+    let where = isViewer ? '1=1' : 'p.user_id = ?';
+    const params = isViewer ? [] : [req.user.id];
+    if (status) { where += ' AND p.status = ?'; params.push(status); }
+    if (type) { where += ' AND p.type = ?'; params.push(type); }
+    if (billed_to_client !== undefined) { where += ' AND p.billed_to_client = ?'; params.push(billed_to_client === 'true'); }
     const offset = (page - 1) * limit;
-    const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM parts_purchases WHERE ${where}`, params);
+    const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM parts_purchases p WHERE ${where}`, params);
     const [rows] = await db.query(
-      `SELECT * FROM parts_purchases WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      `SELECT p.*${isViewer ? ', u.name AS user_name' : ''}
+       FROM parts_purchases p JOIN users u ON u.user_id = p.user_id
+       WHERE ${where} ORDER BY p.created_at DESC LIMIT ? OFFSET ?`,
       [...params, parseInt(limit), offset]
     );
     res.json({ parts: rows, total, page: parseInt(page), pages: Math.ceil(total / limit) });
@@ -52,10 +58,17 @@ router.get('/my', auth, async (req, res) => {
 
 router.get('/my/export', auth, async (req, res) => {
   try {
-    const [rows] = await db.query('SELECT * FROM parts_purchases WHERE user_id = ? ORDER BY created_at DESC', [req.user.id]);
+    const isViewer = req.user.role === 'viewer';
+    const [rows] = await db.query(
+      `SELECT p.*${isViewer ? ', u.name AS user_name' : ''}
+       FROM parts_purchases p JOIN users u ON u.user_id = p.user_id
+       WHERE ${isViewer ? '1=1' : 'p.user_id = ?'} ORDER BY p.created_at DESC`,
+      isViewer ? [] : [req.user.id]
+    );
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('My Parts Orders');
     sheet.columns = [
+      ...(isViewer ? [{ header: 'Buyer', key: 'user_name', width: 20 }] : []),
       { header: 'ID',              key: 'parts_purchase_id', width: 8 },
       { header: 'Part Name',       key: 'part_name',         width: 25 },
       { header: 'Description',     key: 'part_description',  width: 35 },

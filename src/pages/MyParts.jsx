@@ -3,6 +3,7 @@ import { getMyParts, submitPart, exportMyParts } from '../services/api'
 import { Package, Plus, Download } from 'lucide-react'
 import Drawer from '../components/Drawer'
 import toast from 'react-hot-toast'
+import { useAuth } from '../context/AuthContext'
 
 const fmt = (n) => Number(n || 0).toLocaleString()
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -19,6 +20,8 @@ const STATUS_BADGE = {
 const PLATFORM_OPTIONS = ['Yahoo Auction', 'Yahoo Shopping', 'Mercari', 'Furima', 'Amazon']
 
 export default function MyParts() {
+  const { user } = useAuth()
+  const isViewer = user?.role === 'viewer'
   const [parts, setParts] = useState([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -72,16 +75,18 @@ export default function MyParts() {
       <div className="space-y-4 animate-slide-up">
         <div className="page-header">
           <div>
-            <h1 className="page-title">Parts Orders</h1>
-            <p className="page-subtitle">{total} orders</p>
+            <h1 className="page-title">{isViewer ? 'All Parts Orders' : 'Parts Orders'}</h1>
+            <p className="page-subtitle">{total} orders{isViewer ? ' · read-only' : ''}</p>
           </div>
           <div className="flex gap-2">
             <button className="btn btn-secondary" onClick={handleExport} disabled={parts.length === 0}>
               <Download size={15} /> Export
             </button>
-            <button className="btn btn-primary" onClick={() => setShowForm(true)}>
-              <Plus size={15} /> New Request
-            </button>
+            {!isViewer && (
+              <button className="btn btn-primary" onClick={() => setShowForm(true)}>
+                <Plus size={15} /> New Request
+              </button>
+            )}
           </div>
         </div>
 
@@ -108,6 +113,7 @@ export default function MyParts() {
             <div className="table-wrapper">
               <table className="table">
                 <thead><tr>
+                  {isViewer && <th>Buyer</th>}
                   <th>Part Name</th>
                   <th>Chassis</th>
                   <th>Platform</th>
@@ -119,6 +125,7 @@ export default function MyParts() {
                 <tbody>
                   {parts.map(p => (
                     <tr key={p.parts_purchase_id} onClick={() => setSelected(p)} className="cursor-pointer">
+                      {isViewer && <td className="font-medium">{p.user_name || '—'}</td>}
                       <td className="font-semibold text-navy">{p.part_name}</td>
                       <td className="font-mono text-xs">{p.chassis || '—'}</td>
                       <td>{p.platform_name || '—'}</td>
@@ -139,6 +146,7 @@ export default function MyParts() {
         {selected && (
           <div className="card p-4 space-y-0">
             {[
+              ...(isViewer ? [['Buyer', selected.user_name || '—']] : []),
               ['Part Name', selected.part_name],
               ['Description', selected.part_description || '—'],
               ['Chassis', selected.chassis || '—'],
