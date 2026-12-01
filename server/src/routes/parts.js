@@ -231,6 +231,7 @@ router.get('/export', adminAuth, async (req, res) => {
 
 const n = (v) => Number(v) || 0;
 const lineTotal = (r) => n(r.bid_price) + n(r.delivery_charges) + n(r.bank_charges) + n(r.commission);
+const totalCommission = (r) => n(r.shinchuo_commission) + n(r.commission);
 const headerStyle = (row) => {
   row.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1A1A2E' } };
@@ -280,7 +281,7 @@ router.post('/bill-client/:userId', adminAuth, async (req, res) => {
       row.values = [
         i + 1, r.created_at ? new Date(r.created_at) : null, r.part_name, r.chassis || '', r.delivered_to || '',
         r.platform_name || '', r.quantity, r.auction_id || '',
-        n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), n(r.commission), lineTotal(r),
+        n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), totalCommission(r), lineTotal(r),
       ];
       row.getCell(2).numFmt = 'dd-mmm-yyyy';
       [9, 10, 11, 12, 13].forEach(c => { row.getCell(c).numFmt = '¥#,##0'; });
@@ -335,13 +336,13 @@ router.post('/bill-shinchuo', adminAuth, async (req, res) => {
       { width: 5 }, { width: 14 }, { width: 20 }, { width: 25 }, { width: 18 }, { width: 18 },
       { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 },
     ];
-    details.getRow(1).values = ['NO', 'DATE', 'BUYER', 'ITEM', 'CHASSIS', 'AUCTIONS ID', 'DELIVERY COMPANY', 'TRACKING', 'PURCHASED PRICE', 'DELIVERY CHARGES', 'BANK CHARGES', 'SHINCHUO COMMISSION', 'TOTAL'];
+    details.getRow(1).values = ['NO', 'DATE', 'BUYER', 'ITEM', 'CHASSIS', 'AUCTIONS ID', 'DELIVERY COMPANY', 'TRACKING', 'PURCHASED PRICE', 'DELIVERY CHARGES', 'BANK CHARGES', 'COMMISSION', 'TOTAL'];
     headerStyle(details.getRow(1));
     rows.forEach((r, i) => {
       const row = details.getRow(2 + i);
       row.values = [
         i + 1, r.created_at ? new Date(r.created_at) : null, r.user_name, r.part_name, r.chassis || '', r.auction_id || '',
-        r.delivery_company || '', r.tracking_no || '', n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), n(r.shinchuo_commission), lineTotal(r),
+        r.delivery_company || '', r.tracking_no || '', n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), totalCommission(r), lineTotal(r),
       ];
       row.getCell(2).numFmt = 'dd-mmm-yyyy';
       [9, 10, 11, 12, 13].forEach(c => { row.getCell(c).numFmt = '¥#,##0'; });
@@ -433,7 +434,7 @@ router.get('/statement/:userId', adminAuth, async (req, res) => {
         row.values = [
           i + 1, r.created_at ? new Date(r.created_at) : null, '', r.chassis || '', r.delivered_to || '', r.part_name,
           r.auction_id || '', r.delivery_company || '', r.tracking_no || '', r.delivery_status || '',
-          n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), n(r.commission), total, balance,
+          n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), totalCommission(r), total, balance,
         ];
       } else {
         const r = e.row;
