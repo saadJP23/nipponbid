@@ -271,16 +271,22 @@ const BANK_DETAILS = [
 // adds the SHINCHUO COMMISION column (and folds it into TOTAL) — Shinchuo's bill only,
 // never a client's. `sheetNames` lets callers avoid a name clash with their own sheets.
 function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 'current bill', details: 'Details' }) {
-  // --- current bill: one row per purchase, grouped by buyer with a merged G.TOTAL ---
+  // --- current bill: one row per purchase, grouped by buyer with a merged G.TOTAL.
+  // BUYER only makes sense on the multi-client Shinchuo bill — a client's own
+  // bill/statement is always just them, so the column is dropped there.
   const summary = workbook.addWorksheet(sheetNames.summary);
-  summary.columns = [
-    { width: 6 }, { width: 20 }, { width: 28 }, { width: 26 }, { width: 22 }, { width: 16 }, { width: 16 },
-  ];
+  const summaryHeaders = includeShinchuo
+    ? ['NO', 'BUYER', 'PUT IN', 'ITEM', 'AUCIONS ID', 'TOTAL', 'G.TOTAL']
+    : ['NO', 'PUT IN', 'ITEM', 'AUCIONS ID', 'TOTAL', 'G.TOTAL'];
+  summary.columns = summaryHeaders.map(() => ({ width: 22 }));
   const summaryHeader = summary.getRow(1);
-  summaryHeader.values = ['NO', 'BUYER', 'PUT IN', 'ITEM', 'AUCIONS ID', 'TOTAL', 'G.TOTAL'];
-  [1, 2, 3, 4, 5].forEach(c => styleHeaderCell(summaryHeader.getCell(c), BILL_COLORS.gray));
-  styleHeaderCell(summaryHeader.getCell(6), BILL_COLORS.teal);
-  styleHeaderCell(summaryHeader.getCell(7), BILL_COLORS.teal);
+  summaryHeader.values = summaryHeaders;
+  const totalColIdx = summaryHeaders.indexOf('TOTAL') + 1;
+  const gTotalColIdx = summaryHeaders.indexOf('G.TOTAL') + 1;
+  for (let c = 1; c < totalColIdx; c++) styleHeaderCell(summaryHeader.getCell(c), BILL_COLORS.gray);
+  styleHeaderCell(summaryHeader.getCell(totalColIdx), BILL_COLORS.teal);
+  styleHeaderCell(summaryHeader.getCell(gTotalColIdx), BILL_COLORS.teal);
+  const gColLetter = String.fromCharCode(64 + gTotalColIdx);
 
   let r = 2;
   let grandTotal = 0;
@@ -295,21 +301,23 @@ function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 
       groupTotal += total;
       grandTotal += total;
       row.font = { bold: true };
-      row.values = [r - 1, buyer, rows[i].chassis || '', rows[i].part_name, rows[i].auction_id || '', total];
-      row.getCell(6).numFmt = '¥#,##0';
+      row.values = includeShinchuo
+        ? [r - 1, buyer, rows[i].chassis || '', rows[i].part_name, rows[i].auction_id || '', total]
+        : [r - 1, rows[i].chassis || '', rows[i].part_name, rows[i].auction_id || '', total];
+      row.getCell(totalColIdx).numFmt = '¥#,##0';
       i++; r++;
     }
     const endRow = r - 1;
-    if (endRow > startRow) summary.mergeCells(`G${startRow}:G${endRow}`);
-    const gcell = summary.getCell(`G${startRow}`);
+    if (endRow > startRow) summary.mergeCells(`${gColLetter}${startRow}:${gColLetter}${endRow}`);
+    const gcell = summary.getCell(`${gColLetter}${startRow}`);
     gcell.value = groupTotal;
     gcell.numFmt = '¥#,##0';
     gcell.font = { bold: true };
   }
 
   const totalRow = r + 1;
-  summary.mergeCells(`G${totalRow}:G${totalRow + 1}`);
-  const totalCell = summary.getCell(`G${totalRow}`);
+  summary.mergeCells(`${gColLetter}${totalRow}:${gColLetter}${totalRow + 1}`);
+  const totalCell = summary.getCell(`${gColLetter}${totalRow}`);
   totalCell.value = grandTotal;
   totalCell.numFmt = '¥#,##0';
   totalCell.font = { bold: true };
@@ -326,10 +334,12 @@ function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 
 
   // --- Details: full line-item breakdown ---
   const details = workbook.addWorksheet(sheetNames.details);
-  const headers = [
-    'NO', 'DATE', 'BUYER', 'PARTICULAR', 'UNITS', 'SENT TO', 'ITEM', 'PUT IN', 'AUCIONS ID',
+  const headers = ['NO', 'DATE'];
+  if (includeShinchuo) headers.push('BUYER');
+  headers.push(
+    'PARTICULAR', 'UNITS', 'SENT TO', 'ITEM', 'PUT IN', 'AUCIONS ID',
     'CARRIER', 'TRACKING', 'STATUS', 'PURCHASED PRICE', 'DELIVERY CHARGES', 'BANK CHARGES',
-  ];
+  );
   if (includeShinchuo) headers.push('SHINCHUO COMMISION');
   headers.push('COMMISION', 'TOTAL');
 
@@ -352,12 +362,13 @@ function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 
 
   rows.forEach((row, idx) => {
     const rr = details.getRow(2 + idx);
-    const values = [
-      idx + 1, row.created_at ? new Date(row.created_at) : null, row.user_name, row.platform_name || '',
-      row.quantity || '', row.delivered_to || '', row.part_name, row.chassis || '', row.auction_id || '',
+    const values = [idx + 1, row.created_at ? new Date(row.created_at) : null];
+    if (includeShinchuo) values.push(row.user_name);
+    values.push(
+      row.platform_name || '', row.quantity || '', row.delivered_to || '', row.part_name, row.chassis || '', row.auction_id || '',
       row.delivery_company || '', row.tracking_no || '', row.delivery_status || '',
       n(row.bid_price), n(row.delivery_charges), n(row.bank_charges),
-    ];
+    );
     if (includeShinchuo) {
       values.push(n(row.shinchuo_commission), n(row.commission));
     } else {
