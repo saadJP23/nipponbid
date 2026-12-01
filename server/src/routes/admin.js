@@ -218,7 +218,7 @@ router.get('/stats', adminAuth, async (req, res) => {
 router.get('/users', adminAuth, async (req, res) => {
   try {
     const { search, type, page = 1, limit = 15 } = req.query;
-    let where = "role = 'user'";
+    let where = "role IN ('user', 'viewer')";
     const params = [];
     if (search) { where += ' AND (name LIKE ? OR email LIKE ? OR country LIKE ?)'; params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
     if (type)   { where += ' AND type = ?'; params.push(type); }
