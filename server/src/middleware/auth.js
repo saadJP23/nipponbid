@@ -34,4 +34,15 @@ const adminAuth = (req, res, next) => {
   });
 };
 
-module.exports = { auth, adminAuth };
+// Read-only cross-client access (e.g. Shinchuo's account) — sees what admin sees on
+// routes that opt in, but never passes adminAuth, so it can't reach any write route.
+const viewAuth = (req, res, next) => {
+  auth(req, res, () => {
+    if (req.user.role !== 'admin' && req.user.role !== 'viewer') {
+      return res.status(403).json({ message: 'Access required' });
+    }
+    next();
+  });
+};
+
+module.exports = { auth, adminAuth, viewAuth };

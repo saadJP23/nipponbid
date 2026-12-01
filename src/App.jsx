@@ -42,6 +42,14 @@ function AdminOnly({ children }) {
   if (!user || user.role !== 'admin') return <Navigate to="/dashboard" replace />
   return children
 }
+// Parts Orders also opens for a read-only 'viewer' account (Shinchuo) — every other
+// admin route stays admin-only.
+function AdminOrViewer({ children }) {
+  const { user, loading } = useAuth()
+  if (loading) return <LoadingSpinner />
+  if (!user || (user.role !== 'admin' && user.role !== 'viewer')) return <Navigate to="/dashboard" replace />
+  return children
+}
 function GuestOnly({ children }) {
   const { user, loading } = useAuth()
   if (loading) return <LoadingSpinner />
@@ -74,7 +82,7 @@ export default function App() {
           <Route path="/admin/purchases"   element={<AdminOnly><AdminPurchases /></AdminOnly>} />
           <Route path="/admin/bids"        element={<AdminOnly><AdminBids /></AdminOnly>} />
           <Route path="/admin/shipments"   element={<AdminOnly><AdminShipments /></AdminOnly>} />
-          <Route path="/admin/parts"       element={<AdminOnly><AdminParts /></AdminOnly>} />
+          <Route path="/admin/parts"       element={<AdminOrViewer><AdminParts /></AdminOrViewer>} />
           <Route path="/admin/remittances" element={<AdminOnly><AdminRemittances /></AdminOnly>} />
           <Route path="/admin/invoices"    element={<AdminOnly><AdminInvoices /></AdminOnly>} />
           <Route path="/admin/accounting"  element={<AdminOnly><AdminAccounting /></AdminOnly>} />

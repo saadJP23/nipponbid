@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const db = require('../config/database');
-const { adminAuth } = require('../middleware/auth');
+const { adminAuth, viewAuth } = require('../middleware/auth');
 const bcrypt = require('bcryptjs');
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
@@ -215,7 +215,7 @@ router.get('/stats', adminAuth, async (req, res) => {
 });
 
 // ── Users ─────────────────────────────────────────────────────────────────────
-router.get('/users', adminAuth, async (req, res) => {
+router.get('/users', viewAuth, async (req, res) => {
   try {
     const { search, type, page = 1, limit = 15 } = req.query;
     let where = "role IN ('user', 'viewer')";

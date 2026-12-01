@@ -73,7 +73,13 @@ export default function Sidebar() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const isAdmin  = user?.role === 'admin'
-  const nav      = isAdmin ? NAV_ADMIN : NAV_USER
+  const isViewer = user?.role === 'viewer'
+  // A viewer (e.g. Shinchuo) gets the client nav, but "Parts Orders" points at the
+  // full admin Parts page (read-only there) instead of the single-client one.
+  const nav = isAdmin ? NAV_ADMIN : !isViewer ? NAV_USER : NAV_USER.map(group => ({
+    ...group,
+    items: group.items.map(item => item.to === '/my-parts' ? { ...item, to: '/admin/parts' } : item),
+  }))
 
   const handleLogout = () => { logout(); navigate('/login') }
 

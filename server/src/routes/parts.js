@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const db = require('../config/database');
-const { auth, adminAuth } = require('../middleware/auth');
+const { auth, adminAuth, viewAuth } = require('../middleware/auth');
 const ExcelJS = require('exceljs');
 
 const notify = async (userId, title, message, type, relatedId = null) => {
@@ -122,7 +122,7 @@ router.post('/admin-create', adminAuth, async (req, res) => {
   } catch (err) { res.status(500).json({ message: err.message }); }
 });
 
-router.get('/', adminAuth, async (req, res) => {
+router.get('/', viewAuth, async (req, res) => {
   try {
     const { status, type, user_id, billed_to_client, billed_to_shinchuo, page = 1, limit = 15 } = req.query;
     let where = '1=1';
@@ -202,7 +202,7 @@ router.put('/:id', adminAuth, async (req, res) => {
   }
 });
 
-router.get('/export', adminAuth, async (req, res) => {
+router.get('/export', viewAuth, async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT p.*, u.name AS user_name, u.email AS user_email, u.country
@@ -459,7 +459,7 @@ router.post('/bill-shinchuo', adminAuth, async (req, res) => {
 // running balance) — mirrors the old per-client Excel workbook, generated on demand
 // instead of hand-maintained. Unlike /bill-client/:userId, this never marks anything
 // billed, so it can be re-run any time just to check where a client stands.
-router.get('/statement/:userId', adminAuth, async (req, res) => {
+router.get('/statement/:userId', viewAuth, async (req, res) => {
   try {
     const { userId } = req.params;
     const [[user]] = await db.query('SELECT name FROM users WHERE user_id = ?', [userId]);
