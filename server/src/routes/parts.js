@@ -323,8 +323,10 @@ function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 
   totalCell.font = { bold: true };
   totalCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BILL_COLORS.yellow } };
 
+  // Bank details are only relevant to Shinchuo's reimbursement bill — a client's own
+  // bill/statement isn't asking them to pay into this account.
   const bankStart = totalRow + 4;
-  BANK_DETAILS.forEach((pair, idx) => {
+  if (includeShinchuo) BANK_DETAILS.forEach((pair, idx) => {
     const row = summary.getRow(bankStart + idx);
     row.getCell(3).value = pair[0];
     row.getCell(3).font = { bold: true };
