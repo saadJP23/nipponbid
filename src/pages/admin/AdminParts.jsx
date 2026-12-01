@@ -34,7 +34,7 @@ const DELIVERY_STATUSES = ['pending', 'shipped', 'delivered', 'cancelled']
 
 export default function AdminParts() {
   const { user } = useAuth()
-  const isViewer = user?.role === 'viewer'
+  const isReadOnly = user?.role === 'viewer'
   const [parts, setParts]     = useState([])
   const [total, setTotal]     = useState(0)
   const [page, setPage]       = useState(1)
@@ -231,17 +231,17 @@ export default function AdminParts() {
             <button className="btn btn-secondary" onClick={handleExportStatement} disabled={billing || !userFilter} title={!userFilter ? 'Select a client first' : ''}>
               <FileText size={15} /> Export Statement
             </button>
-            {!isViewer && (
+            {!isReadOnly && (
               <button className="btn btn-secondary" onClick={handleBillClient} disabled={billing || !userFilter} title={!userFilter ? 'Select a client first' : ''}>
                 <FileText size={15} /> Generate Client Bill
               </button>
             )}
-            {!isViewer && (
+            {!isReadOnly && (
               <button className="btn btn-secondary" onClick={handleBillShinchuo} disabled={billing}>
                 <FileText size={15} /> Generate Shinchuo Bill
               </button>
             )}
-            {!isViewer && (
+            {!isReadOnly && (
               <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
                 <Plus size={15} /> Add Manual
               </button>
@@ -440,7 +440,7 @@ export default function AdminParts() {
 
             {/* Editable fields — a viewer sees the same detail, but can't change anything */}
             <form onSubmit={handleSave} className="space-y-4">
-            <fieldset disabled={isViewer} className="space-y-4">
+            <fieldset disabled={isReadOnly} className="space-y-4">
               <p className="label">Order Info</p>
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
@@ -548,7 +548,7 @@ export default function AdminParts() {
               </div>
 
             </fieldset>
-              {!isViewer && (
+              {!isReadOnly && (
                 <button type="submit" className="btn btn-primary w-full" disabled={saving}>
                   <Save size={14} /> {saving ? 'Saving…' : 'Save Changes'}
                 </button>

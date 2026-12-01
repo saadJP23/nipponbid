@@ -34,15 +34,44 @@ const adminAuth = (req, res, next) => {
   });
 };
 
-// Read-only cross-client access (e.g. Shinchuo's account) — sees what admin sees on
-// routes that opt in, but never passes adminAuth, so it can't reach any write route.
-const viewAuth = (req, res, next) => {
+// A scoped staff account (role 'viewer' or 'editor', e.g. Shinchuo) is limited to the
+// admin section(s) named by its access_scope — 'parts', 'purchases', or both
+// ('parts_purchases'). 'viewer' can only read there; 'editor' can also write.
+const STAFF_ROLES = ['viewer', 'editor'];
+const hasScope = (user, resource) => user.access_scope === resource || user.access_scope === 'parts_purchases';
+// For route bodies that branch on "is this an admin-level lookup" rather than gating
+// the whole route (e.g. GET /purchases/:id, open to a scoped staff account too).
+const canAccess = (user, resource) => user.role === 'admin' || (STAFF_ROLES.includes(user.role) && hasScope(user, resource));
+
+// Any staff account, for things that aren't scoped to one resource (the dashboard,
+// the Users list used to populate filter dropdowns).
+const staffAuth = (req, res, next) => {
   auth(req, res, () => {
-    if (req.user.role !== 'admin' && req.user.role !== 'viewer') {
+    if (req.user.role !== 'admin' && !STAFF_ROLES.includes(req.user.role)) {
       return res.status(403).json({ message: 'Access required' });
     }
     next();
   });
 };
 
-module.exports = { auth, adminAuth, viewAuth };
+// Read access to one scoped resource — admin always passes; a staff account only if
+// its access_scope covers that resource.
+const scopedRead = (resource) => (req, res, next) => {
+  auth(req, res, () => {
+    if (req.user.role === 'admin') return next();
+    if (STAFF_ROLES.includes(req.user.role) && hasScope(req.user, resource)) return next();
+    res.status(403).json({ message: 'Access required' });
+  });
+};
+
+// Write access to one scoped resource — admin always passes; only 'editor' (not
+// 'viewer') with matching access_scope.
+const scopedWrite = (resource) => (req, res, next) => {
+  auth(req, res, () => {
+    if (req.user.role === 'admin') return next();
+    if (req.user.role === 'editor' && hasScope(req.user, resource)) return next();
+    res.status(403).json({ message: 'Write access required' });
+  });
+};
+
+module.exports = { auth, adminAuth, staffAuth, scopedRead, scopedWrite, canAccess };

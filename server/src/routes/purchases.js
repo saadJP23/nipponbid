@@ -1,6 +1,8 @@
 const router = require('express').Router();
 const db = require('../config/database');
-const { auth, adminAuth } = require('../middleware/auth');
+const { auth, scopedRead, scopedWrite, canAccess } = require('../middleware/auth');
+const readPurchases = scopedRead('purchases');
+const writePurchases = scopedWrite('purchases');
 const { uploadDocument, resolveUploadedFile } = require('../middleware/upload');
 
 const notify = async (userId, title, message, type, relatedId = null) => {
@@ -8,7 +10,7 @@ const notify = async (userId, title, message, type, relatedId = null) => {
 };
 
 // Returns next car_id and next pro_invoice_no for a given user
-router.get('/next-meta', adminAuth, async (req, res) => {
+router.get('/next-meta', readPurchases, async (req, res) => {
   try {
     const { user_id } = req.query;
 
@@ -67,9 +69,10 @@ router.get('/my', auth, async (req, res) => {
 router.get('/:id', auth, async (req, res) => {
   try {
     let rows;
+    const isStaffLookup = canAccess(req.user, 'purchases');
 
-    if (req.user.role === 'admin') {
-      // Admin: treat :id as direct purchase_id
+    if (isStaffLookup) {
+      // Admin, or a scoped staff account: treat :id as direct purchase_id
       [rows] = await db.query(
         `SELECT p.*, c.make, c.model, c.year, c.chassis_no, c.color, c.mileage, c.grade, c.engine, c.transmission,
                 a.auction_name, a.auction_date AS auction_house_date, a.location AS auction_location,
@@ -103,7 +106,7 @@ router.get('/:id', auth, async (req, res) => {
     const purchaseId = rows[0].purchase_id;
     const [images]    = await db.query('SELECT * FROM car_images WHERE car_id = ? ORDER BY is_primary DESC', [rows[0].car_id]);
     const [documents] = await db.query(
-      req.user.role === 'admin'
+      isStaffLookup
         ? 'SELECT * FROM documents WHERE purchase_id = ? ORDER BY created_at DESC'
         : "SELECT * FROM documents WHERE purchase_id = ? AND type != 'admin_only' ORDER BY created_at DESC",
       [purchaseId]
@@ -116,7 +119,7 @@ router.get('/:id', auth, async (req, res) => {
   }
 });
 
-router.get('/', adminAuth, async (req, res) => {
+router.get('/', readPurchases, async (req, res) => {
   try {
     const { user_id, page = 1, limit = 15, search } = req.query;
     let where = '1=1';
@@ -167,7 +170,7 @@ router.get('/', adminAuth, async (req, res) => {
   }
 });
 
-router.post('/', adminAuth, async (req, res) => {
+router.post('/', writePurchases, async (req, res) => {
   try {
     const { user_id, car_id, auction_id, auction_date, lot_no, destination, pro_invoice_no, file_code_no, remarks,
             bid_price, auction_charges, transportation, loading_custom, others_commission,
@@ -204,7 +207,7 @@ router.post('/', adminAuth, async (req, res) => {
   }
 });
 
-router.put('/:id', adminAuth, async (req, res) => {
+router.put('/:id', writePurchases, async (req, res) => {
   try {
     const { destination, pro_invoice_no, file_code_no, lot_no, remarks, auction_date,
             bid_price, auction_charges, transportation, loading_custom,
@@ -246,7 +249,7 @@ router.put('/:id', adminAuth, async (req, res) => {
   }
 });
 
-router.put('/:id/shipping', adminAuth, async (req, res) => {
+router.put('/:id/shipping', writePurchases, async (req, res) => {
   try {
     const { remarks } = req.body;
     const [purchase] = await db.query('SELECT * FROM purchases WHERE purchase_id = ?', [req.params.id]);
@@ -262,7 +265,7 @@ router.put('/:id/shipping', adminAuth, async (req, res) => {
   }
 });
 
-router.post('/:id/documents', adminAuth, uploadDocument.array('documents', 10), async (req, res) => {
+router.post('/:id/documents', writePurchases, uploadDocument.array('documents', 10), async (req, res) => {
   try {
     const { type, name } = req.body;
     if (!req.files?.length) return res.status(400).json({ message: 'No file uploaded' });
@@ -291,7 +294,7 @@ router.post('/:id/documents', adminAuth, uploadDocument.array('documents', 10), 
   }
 });
 
-router.delete('/:id', adminAuth, async (req, res) => {
+router.delete('/:id', writePurchases, async (req, res) => {
   try {
     const [purchase] = await db.query('SELECT car_id FROM purchases WHERE purchase_id = ?', [req.params.id]);
     if (!purchase.length) return res.status(404).json({ message: 'Purchase not found' });
@@ -311,7 +314,7 @@ router.delete('/:id', adminAuth, async (req, res) => {
   }
 });
 
-router.delete('/:purchaseId/documents/:docId', adminAuth, async (req, res) => {
+router.delete('/:purchaseId/documents/:docId', writePurchases, async (req, res) => {
   try {
     await db.query('DELETE FROM documents WHERE document_id = ? AND purchase_id = ?', [req.params.docId, req.params.purchaseId]);
     res.json({ message: 'Document deleted' });

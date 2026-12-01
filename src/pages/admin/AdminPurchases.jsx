@@ -3,6 +3,7 @@ import { getAllPurchases, getPurchase, updatePurchase, deletePurchase, createPur
 import { ShoppingBag, ChevronLeft, ChevronRight, Upload, Trash2, FileText, Save, ChevronDown, Plus, RefreshCw, Search, X } from 'lucide-react'
 import Drawer from '../../components/Drawer'
 import toast from 'react-hot-toast'
+import { useAuth } from '../../context/AuthContext'
 
 const fmt = (n) => Number(n || 0).toLocaleString()
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -68,6 +69,8 @@ function blankForm(detail, purchase) {
 }
 
 export default function AdminPurchases() {
+  const { user } = useAuth()
+  const isReadOnly = user?.role === 'viewer'
   const [purchases, setPurchases] = useState([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -386,9 +389,11 @@ export default function AdminPurchases() {
               </select>
               <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-grey-400 pointer-events-none" />
             </div>
-            <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
-              <Plus size={15} /> Add Manual
-            </button>
+            {!isReadOnly && (
+              <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
+                <Plus size={15} /> Add Manual
+              </button>
+            )}
           </div>
         </div>
 
@@ -443,13 +448,15 @@ export default function AdminPurchases() {
                         </span>
                       </td>
                       <td>
-                        <button
-                          className="btn-icon text-grey-400 hover:text-red"
-                          title="Delete purchase"
-                          onClick={(e) => handleDeletePurchase(e, p)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {!isReadOnly && (
+                          <button
+                            className="btn-icon text-grey-400 hover:text-red"
+                            title="Delete purchase"
+                            onClick={(e) => handleDeletePurchase(e, p)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -508,6 +515,7 @@ export default function AdminPurchases() {
               </div>
             </div>
 
+            <fieldset disabled={isReadOnly} className="space-y-6">
             {/* Editable car info */}
             <div>
               <p className="label">Vehicle Info</p>
@@ -643,10 +651,13 @@ export default function AdminPurchases() {
               </div>
             </div>
 
-            {/* Save button */}
-            <button className="btn btn-primary w-full" onClick={handleSave} disabled={saving}>
-              <Save size={14} /> {saving ? 'Saving…' : 'Save Changes'}
-            </button>
+            </fieldset>
+
+            {!isReadOnly && (
+              <button className="btn btn-primary w-full" onClick={handleSave} disabled={saving}>
+                <Save size={14} /> {saving ? 'Saving…' : 'Save Changes'}
+              </button>
+            )}
 
             {/* Documents */}
             <div>
@@ -662,13 +673,16 @@ export default function AdminPurchases() {
                       {doc.name}
                     </a>
                     <span className="badge badge-grey text-[10px]">{doc.type === 'admin_only' ? 'admin' : 'shared'}</span>
-                    <button className="btn-icon text-grey-400 hover:text-red" onClick={() => handleDeleteDoc(doc.document_id)}>
-                      <Trash2 size={13} />
-                    </button>
+                    {!isReadOnly && (
+                      <button className="btn-icon text-grey-400 hover:text-red" onClick={() => handleDeleteDoc(doc.document_id)}>
+                        <Trash2 size={13} />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
 
+              {!isReadOnly && (
               <form onSubmit={handleUpload} className="space-y-3 border-t border-grey-200 pt-4">
                 <p className="text-xs font-bold text-grey-500">Upload Document{docFiles.length > 1 ? 's' : ''}</p>
                 <div>
@@ -695,6 +709,7 @@ export default function AdminPurchases() {
                   <Upload size={13} /> {uploading ? 'Uploading…' : docFiles.length > 1 ? `Upload ${docFiles.length} Files` : 'Upload'}
                 </button>
               </form>
+              )}
             </div>
           </div>
         ) : null}

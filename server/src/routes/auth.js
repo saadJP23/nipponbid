@@ -5,9 +5,9 @@ const db = require('../config/database');
 const { auth } = require('../middleware/auth');
 
 const sign = (user) =>
-  jwt.sign({ id: user.user_id, email: user.email, role: user.role, type: user.type }, process.env.JWT_SECRET, { expiresIn: '7d' });
+  jwt.sign({ id: user.user_id, email: user.email, role: user.role, type: user.type, access_scope: user.access_scope }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
-const USER_FIELDS = 'user_id, name, email, role, type, status, contact_number, country, city, created_at';
+const USER_FIELDS = 'user_id, name, email, role, access_scope, type, status, contact_number, country, city, created_at';
 
 router.post('/register', async (req, res) => {
   try {

@@ -69,17 +69,30 @@ function NavItem({ to, icon: Icon, label }) {
   )
 }
 
+// A scoped staff account (role 'viewer' or 'editor', e.g. Shinchuo) gets the same
+// admin-style nav as admin, but the Management group is cut down to just the
+// resource(s) its access_scope covers, and Finance/Users/Bids/Shipments drop out
+// entirely since they're outside that scope model.
+const navForScope = (accessScope) => {
+  const covers = (resource) => accessScope === resource || accessScope === 'parts_purchases'
+  return NAV_ADMIN
+    .filter(group => group.group !== 'Finance')
+    .map(group => group.group !== 'Management' ? group : {
+      ...group,
+      items: group.items.filter(item =>
+        item.to === '/auctions' ||
+        (item.to === '/admin/purchases' && covers('purchases')) ||
+        (item.to === '/admin/parts' && covers('parts'))
+      ),
+    })
+}
+
 export default function Sidebar() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const isAdmin  = user?.role === 'admin'
-  const isViewer = user?.role === 'viewer'
-  // A viewer (e.g. Shinchuo) gets the client nav, but "Parts Orders" points at the
-  // full admin Parts page (read-only there) instead of the single-client one.
-  const nav = isAdmin ? NAV_ADMIN : !isViewer ? NAV_USER : NAV_USER.map(group => ({
-    ...group,
-    items: group.items.map(item => item.to === '/my-parts' ? { ...item, to: '/admin/parts' } : item),
-  }))
+  const isAdmin = user?.role === 'admin'
+  const isStaff = user?.role === 'viewer' || user?.role === 'editor'
+  const nav = isAdmin ? NAV_ADMIN : isStaff ? navForScope(user?.access_scope) : NAV_USER
 
   const handleLogout = () => { logout(); navigate('/login') }
 
@@ -94,7 +107,7 @@ export default function Sidebar() {
           <div>
             <p className="font-bold text-navy text-sm leading-none">NipponBid</p>
             <p className="text-xs text-grey-400 mt-0.5">
-              {isAdmin ? 'Admin Panel' : 'Client Portal'}
+              {isAdmin ? 'Admin Panel' : isStaff ? 'Staff Panel' : 'Client Portal'}
             </p>
           </div>
         </div>

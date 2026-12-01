@@ -299,6 +299,6 @@ function AdminDashboard() {
 }
 
 export default function Dashboard() {
-  const { isAdmin } = useAuth()
-  return isAdmin ? <AdminDashboard /> : <UserDashboard />
+  const { isStaff } = useAuth()
+  return isStaff ? <AdminDashboard /> : <UserDashboard />
 }

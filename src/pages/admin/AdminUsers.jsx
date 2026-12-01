@@ -7,7 +7,7 @@ import toast from 'react-hot-toast'
 const fmt = (n) => Number(n || 0).toLocaleString()
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
-const BLANK = { name: '', email: '', password: '', contact_number: '', country: '', city: '', role: 'user', type: 'ordinary' }
+const BLANK = { name: '', email: '', password: '', contact_number: '', country: '', city: '', role: 'user', access_scope: '', type: 'ordinary' }
 
 const toEditForm = (u) => ({
   name: u.name || '',
@@ -17,8 +17,24 @@ const toEditForm = (u) => ({
   country: u.country || '',
   city: u.city || '',
   role: u.role || 'user',
+  access_scope: u.access_scope || '',
   type: u.type || 'ordinary',
 })
+
+const ROLE_OPTIONS = [
+  { value: 'user',   label: 'User' },
+  { value: 'admin',  label: 'Admin' },
+  { value: 'viewer', label: 'View Only' },
+  { value: 'editor', label: 'View & Edit' },
+]
+const SCOPE_OPTIONS = [
+  { value: 'parts',           label: 'Parts' },
+  { value: 'purchases',       label: 'My Purchases' },
+  { value: 'parts_purchases', label: 'Parts & Purchases' },
+]
+const ROLE_LABEL = Object.fromEntries(ROLE_OPTIONS.map(r => [r.value, r.label]))
+const SCOPE_LABEL = Object.fromEntries(SCOPE_OPTIONS.map(s => [s.value, s.label]))
+const needsScope = (role) => role === 'viewer' || role === 'editor'
 
 export default function AdminUsers() {
   const [users, setUsers] = useState([])
@@ -127,6 +143,7 @@ export default function AdminUsers() {
                   <th>Email</th>
                   <th>Country</th>
                   <th>Type</th>
+                  <th>Role</th>
                   <th>Joined</th>
                   <th>Status</th>
                   <th></th>
@@ -138,6 +155,10 @@ export default function AdminUsers() {
                       <td className="text-grey-500">{u.email}</td>
                       <td>{u.country || '—'}</td>
                       <td className="capitalize">{u.type}</td>
+                      <td>
+                        {ROLE_LABEL[u.role] || u.role}
+                        {needsScope(u.role) && <span className="text-xs text-grey-400 block">{SCOPE_LABEL[u.access_scope] || '—'}</span>}
+                      </td>
                       <td>{fmtDate(u.created_at)}</td>
                       <td>
                         <span className={`badge ${u.status === 'active' ? 'badge-green' : 'badge-red'}`}>{u.status}</span>
@@ -193,8 +214,7 @@ export default function AdminUsers() {
                   <div>
                     <label className="label">Role</label>
                     <select className="input" value={editForm.role} onChange={e => setEditForm(f => ({ ...f, role: e.target.value }))}>
-                      <option value="user">User</option>
-                      <option value="admin">Admin</option>
+                      {ROLE_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                     </select>
                   </div>
                   <div>
@@ -205,6 +225,15 @@ export default function AdminUsers() {
                       <option value="agent">Agent</option>
                     </select>
                   </div>
+                  {needsScope(editForm.role) && (
+                    <div className="col-span-2">
+                      <label className="label">Access Scope</label>
+                      <select className="input" value={editForm.access_scope} onChange={e => setEditForm(f => ({ ...f, access_scope: e.target.value }))} required>
+                        <option value="" disabled>Select what they can access…</option>
+                        {SCOPE_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="label">Country</label>
                     <input className="input" value={editForm.country} onChange={e => setEditForm(f => ({ ...f, country: e.target.value }))} />
@@ -233,7 +262,8 @@ export default function AdminUsers() {
                   </button>
                 </div>
                 {[
-                  ['Role', selected.role],
+                  ['Role', ROLE_LABEL[selected.role] || selected.role],
+                  ...(needsScope(selected.role) ? [['Access Scope', SCOPE_LABEL[selected.access_scope] || '—']] : []),
                   ['Type', selected.type],
                   ['Status', selected.status],
                   ['Phone', selected.contact_number || '—'],
@@ -301,8 +331,7 @@ export default function AdminUsers() {
             <div>
               <label className="label">Role</label>
               <select className="input" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))}>
-                <option value="user">User</option>
-                <option value="admin">Admin</option>
+                {ROLE_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
             </div>
             <div>
@@ -313,6 +342,15 @@ export default function AdminUsers() {
                 <option value="agent">Agent</option>
               </select>
             </div>
+            {needsScope(form.role) && (
+              <div className="col-span-2">
+                <label className="label">Access Scope</label>
+                <select className="input" value={form.access_scope} onChange={e => setForm(f => ({ ...f, access_scope: e.target.value }))} required>
+                  <option value="" disabled>Select what they can access…</option>
+                  {SCOPE_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <label className="label">Country</label>
               <input className="input" value={form.country} onChange={e => setForm(f => ({ ...f, country: e.target.value }))} />

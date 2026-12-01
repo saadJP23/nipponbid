@@ -1,6 +1,8 @@
 const router = require('express').Router();
 const db = require('../config/database');
-const { auth, adminAuth, viewAuth } = require('../middleware/auth');
+const { auth, scopedRead, scopedWrite } = require('../middleware/auth');
+const readParts = scopedRead('parts');
+const writeParts = scopedWrite('parts');
 const ExcelJS = require('exceljs');
 
 const notify = async (userId, title, message, type, relatedId = null) => {
@@ -96,7 +98,7 @@ router.get('/my/export', auth, async (req, res) => {
   }
 });
 
-router.post('/admin-create', adminAuth, async (req, res) => {
+router.post('/admin-create', writeParts, async (req, res) => {
   try {
     const { user_id, part_name, part_description, chassis, delivered_to, platform_name, auction_id, quantity,
             bid_price, delivery_charges, bank_charges, shinchuo_commission, commission,
@@ -122,7 +124,7 @@ router.post('/admin-create', adminAuth, async (req, res) => {
   } catch (err) { res.status(500).json({ message: err.message }); }
 });
 
-router.get('/', viewAuth, async (req, res) => {
+router.get('/', readParts, async (req, res) => {
   try {
     const { status, type, user_id, billed_to_client, billed_to_shinchuo, page = 1, limit = 15 } = req.query;
     let where = '1=1';
@@ -146,7 +148,7 @@ router.get('/', viewAuth, async (req, res) => {
   }
 });
 
-router.put('/:id', adminAuth, async (req, res) => {
+router.put('/:id', writeParts, async (req, res) => {
   try {
     const { status, delivery_status, tracking_no, delivery_company, admin_note,
             delivery_charges, bank_charges, shinchuo_commission, commission,
@@ -202,7 +204,7 @@ router.put('/:id', adminAuth, async (req, res) => {
   }
 });
 
-router.get('/export', viewAuth, async (req, res) => {
+router.get('/export', readParts, async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT p.*, u.name AS user_name, u.email AS user_email, u.country
@@ -401,7 +403,7 @@ function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 
 
 // Generates the "Current Bill" / proforma invoice for one client — everything of theirs
 // not yet billed — then marks those rows billed so they drop into history next time.
-router.post('/bill-client/:userId', adminAuth, async (req, res) => {
+router.post('/bill-client/:userId', writeParts, async (req, res) => {
   try {
     const { userId } = req.params;
     const [[user]] = await db.query('SELECT name, email, country FROM users WHERE user_id = ?', [userId]);
@@ -431,7 +433,7 @@ router.post('/bill-client/:userId', adminAuth, async (req, res) => {
 
 // Generates the cross-client "Current Bill" sent to Shinchuo for reimbursement —
 // everything not yet billed to Shinchuo across every client — then marks it billed.
-router.post('/bill-shinchuo', adminAuth, async (req, res) => {
+router.post('/bill-shinchuo', writeParts, async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT p.*, u.name AS user_name
@@ -459,7 +461,7 @@ router.post('/bill-shinchuo', adminAuth, async (req, res) => {
 // running balance) — mirrors the old per-client Excel workbook, generated on demand
 // instead of hand-maintained. Unlike /bill-client/:userId, this never marks anything
 // billed, so it can be re-run any time just to check where a client stands.
-router.get('/statement/:userId', viewAuth, async (req, res) => {
+router.get('/statement/:userId', readParts, async (req, res) => {
   try {
     const { userId } = req.params;
     const [[user]] = await db.query('SELECT name FROM users WHERE user_id = ?', [userId]);

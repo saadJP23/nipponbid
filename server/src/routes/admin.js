@@ -1,10 +1,10 @@
 const router = require('express').Router();
 const db = require('../config/database');
-const { adminAuth, viewAuth } = require('../middleware/auth');
+const { adminAuth, staffAuth } = require('../middleware/auth');
 const bcrypt = require('bcryptjs');
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
-router.get('/stats', adminAuth, async (req, res) => {
+router.get('/stats', staffAuth, async (req, res) => {
   try {
     const { date_from, date_to, user_id, country } = req.query;
 
@@ -215,10 +215,10 @@ router.get('/stats', adminAuth, async (req, res) => {
 });
 
 // ── Users ─────────────────────────────────────────────────────────────────────
-router.get('/users', viewAuth, async (req, res) => {
+router.get('/users', staffAuth, async (req, res) => {
   try {
     const { search, type, page = 1, limit = 15 } = req.query;
-    let where = "role IN ('user', 'viewer')";
+    let where = "role IN ('user', 'viewer', 'editor')";
     const params = [];
     if (search) { where += ' AND (name LIKE ? OR email LIKE ? OR country LIKE ?)'; params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
     if (type)   { where += ' AND type = ?'; params.push(type); }
@@ -226,7 +226,7 @@ router.get('/users', viewAuth, async (req, res) => {
     const [[{ total }]] = await db.query(`SELECT COUNT(*) AS total FROM users WHERE ${where}`, params);
     const [rows] = await db.query(
       `SELECT u.user_id, u.name, u.email, u.contact_number, u.country, u.city,
-              u.role, u.type, u.status, u.created_at,
+              u.role, u.access_scope, u.type, u.status, u.created_at,
               COUNT(DISTINCT b.bid_id) AS total_bids,
               COUNT(DISTINCT p.purchase_id) AS total_purchases
        FROM users u
@@ -246,7 +246,7 @@ router.get('/users/:id', adminAuth, async (req, res) => {
   try {
     const [[user]] = await db.query(
       `SELECT u.user_id, u.name, u.email, u.contact_number, u.country, u.city,
-              u.role, u.type, u.status, u.created_at,
+              u.role, u.access_scope, u.type, u.status, u.created_at,
               COUNT(DISTINCT b.bid_id)      AS total_bids,
               COUNT(DISTINCT p.purchase_id) AS total_purchases
        FROM users u
@@ -280,20 +280,30 @@ router.get('/users/:id', adminAuth, async (req, res) => {
   }
 });
 
+const VALID_ROLES = ['user', 'admin', 'viewer', 'editor'];
+const VALID_SCOPES = ['parts', 'purchases', 'parts_purchases'];
+// A viewer/editor needs a scope to mean anything; anyone else (user/admin) gets none.
+const normalizeRole = (role, accessScope) => {
+  const r = VALID_ROLES.includes(role) ? role : 'user';
+  const scope = (r === 'viewer' || r === 'editor') && VALID_SCOPES.includes(accessScope) ? accessScope : null;
+  return { role: r, access_scope: scope };
+};
+
 router.post('/users', adminAuth, async (req, res) => {
   try {
-    const { name, email, password, contact_number, country, city, role, type } = req.body;
+    const { name, email, password, contact_number, country, city, role, access_scope, type } = req.body;
     if (!name || !email || !password) return res.status(400).json({ message: 'Name, email and password are required' });
     const [[exists]] = await db.query('SELECT user_id FROM users WHERE email = ?', [email]);
     if (exists) return res.status(409).json({ message: 'A user with this email already exists' });
     const hash = await bcrypt.hash(password, 10);
+    const normalized = normalizeRole(role, access_scope);
     const [result] = await db.query(
-      'INSERT INTO users (name, email, password, contact_number, country, city, role, type) VALUES (?,?,?,?,?,?,?,?)',
+      'INSERT INTO users (name, email, password, contact_number, country, city, role, access_scope, type) VALUES (?,?,?,?,?,?,?,?,?)',
       [name, email, hash, contact_number || null, country || null, city || null,
-       role === 'admin' ? 'admin' : 'user', type || 'ordinary']
+       normalized.role, normalized.access_scope, type || 'ordinary']
     );
     const [[user]] = await db.query(
-      'SELECT user_id, name, email, contact_number, country, city, role, type, status, created_at FROM users WHERE user_id=?',
+      'SELECT user_id, name, email, contact_number, country, city, role, access_scope, type, status, created_at FROM users WHERE user_id=?',
       [result.insertId]
     );
     res.status(201).json(user);
@@ -302,28 +312,29 @@ router.post('/users', adminAuth, async (req, res) => {
 
 router.put('/users/:id', adminAuth, async (req, res) => {
   try {
-    const { name, email, contact_number, country, city, type, role, password } = req.body;
+    const { name, email, contact_number, country, city, type, role, access_scope, password } = req.body;
     if (!name || !email) return res.status(400).json({ message: 'Name and email are required' });
 
     const [[exists]] = await db.query('SELECT user_id FROM users WHERE email = ? AND user_id != ?', [email, req.params.id]);
     if (exists) return res.status(409).json({ message: 'A user with this email already exists' });
 
+    const normalized = normalizeRole(role, access_scope);
     if (password) {
       const hash = await bcrypt.hash(password, 10);
       await db.query(
-        'UPDATE users SET name=?, email=?, contact_number=?, country=?, city=?, type=?, role=?, password=? WHERE user_id=?',
+        'UPDATE users SET name=?, email=?, contact_number=?, country=?, city=?, type=?, role=?, access_scope=?, password=? WHERE user_id=?',
         [name, email, contact_number || null, country || null, city || null, type || 'ordinary',
-         role === 'admin' ? 'admin' : 'user', hash, req.params.id]
+         normalized.role, normalized.access_scope, hash, req.params.id]
       );
     } else {
       await db.query(
-        'UPDATE users SET name=?, email=?, contact_number=?, country=?, city=?, type=?, role=? WHERE user_id=?',
+        'UPDATE users SET name=?, email=?, contact_number=?, country=?, city=?, type=?, role=?, access_scope=? WHERE user_id=?',
         [name, email, contact_number || null, country || null, city || null, type || 'ordinary',
-         role === 'admin' ? 'admin' : 'user', req.params.id]
+         normalized.role, normalized.access_scope, req.params.id]
       );
     }
     const [[user]] = await db.query(
-      'SELECT user_id, name, email, contact_number, country, city, role, type, status, created_at FROM users WHERE user_id=?',
+      'SELECT user_id, name, email, contact_number, country, city, role, access_scope, type, status, created_at FROM users WHERE user_id=?',
       [req.params.id]
     );
     if (!user) return res.status(404).json({ message: 'User not found' });
