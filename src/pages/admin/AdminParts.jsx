@@ -15,6 +15,8 @@ const downloadBlob = (data, filename) => {
 
 const fmt = (n) => Number(n || 0).toLocaleString()
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+const n = (v) => Number(v) || 0
+const lineTotal = (p) => n(p.bid_price) + n(p.delivery_charges) + n(p.bank_charges) + n(p.shinchuo_commission) + n(p.commission)
 
 const STATUS_BADGE = {
   pending:    'badge-amber',
@@ -263,9 +265,7 @@ export default function AdminParts() {
                   <th>User</th>
                   <th>Part Name</th>
                   <th>Chassis</th>
-                  <th>Platform</th>
-                  <th>Bid Price</th>
-                  <th>Tracking No.</th>
+                  <th>Total</th>
                   <th>Status</th>
                   <th>Delivery</th>
                   <th>Billed</th>
@@ -283,9 +283,7 @@ export default function AdminParts() {
                         <p className="text-xs text-grey-400 truncate max-w-[180px]">{p.part_description || '—'}</p>
                       </td>
                       <td className="font-mono text-xs">{p.chassis || '—'}</td>
-                      <td>{p.platform_name || '—'}</td>
-                      <td className="font-mono font-semibold">{p.bid_price != null ? `¥ ${fmt(p.bid_price)}` : '—'}</td>
-                      <td className="font-mono text-xs">{p.tracking_no || '—'}</td>
+                      <td className="font-mono font-semibold">¥ {fmt(lineTotal(p))}</td>
                       <td><span className={`badge ${STATUS_BADGE[p.status] || 'badge-grey'}`}>{p.status}</span></td>
                       <td><span className={`badge ${STATUS_BADGE[p.delivery_status] || 'badge-grey'}`}>{p.delivery_status || 'pending'}</span></td>
                       <td className="whitespace-nowrap">
