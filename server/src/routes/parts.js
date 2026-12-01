@@ -281,7 +281,7 @@ router.post('/bill-client/:userId', adminAuth, async (req, res) => {
       row.values = [
         i + 1, r.created_at ? new Date(r.created_at) : null, r.part_name, r.chassis || '', r.delivered_to || '',
         r.platform_name || '', r.quantity, r.auction_id || '',
-        n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), totalCommission(r), lineTotal(r),
+        n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), n(r.commission), lineTotal(r),
       ];
       row.getCell(2).numFmt = 'dd-mmm-yyyy';
       [9, 10, 11, 12, 13].forEach(c => { row.getCell(c).numFmt = '¥#,##0'; });
