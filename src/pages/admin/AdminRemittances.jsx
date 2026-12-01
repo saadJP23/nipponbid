@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { getAllRemittances, updateRemittance, confirmRemittance, deleteRemittance, adminCreateRemittance, getAdminUsers, resolveImageUrl } from '../../services/api'
-import { Banknote, Plus, ChevronLeft, ChevronRight, Check, Save, Trash2 } from 'lucide-react'
+import { Banknote, Plus, ChevronLeft, ChevronRight, Check, Save, Trash2, ChevronDown, Search, X } from 'lucide-react'
 import Drawer from '../../components/Drawer'
 import toast from 'react-hot-toast'
 import { toDateInputValue } from '../../utils/dates'
@@ -16,6 +16,10 @@ export default function AdminRemittances() {
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
   const [filter, setFilter] = useState('all')
+  const [userFilter, setUserFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState(null)
   const [editForm, setEditForm] = useState(null)
@@ -28,21 +32,34 @@ export default function AdminRemittances() {
   const [users, setUsers] = useState([])
   const [submitting, setSubmitting] = useState(false)
 
-  const load = useCallback((p, f) => {
+  const load = useCallback((p, f, uid, q, from, to) => {
     setLoading(true)
-    getAllRemittances({ page: p, limit: 20, ...(f !== 'all' ? { status: f } : {}) })
+    getAllRemittances({
+      page: p, limit: 20,
+      ...(f !== 'all' ? { status: f } : {}),
+      ...(uid ? { user_id: uid } : {}),
+      ...(q ? { search: q } : {}),
+      ...(from ? { date_from: from } : {}),
+      ...(to ? { date_to: to } : {}),
+    })
       .then(r => { setRemittances(r.data.remittances || []); setTotal(r.data.total || 0); setPages(r.data.pages || 1) })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
 
-  useEffect(() => { load(page, filter) }, [page, filter, load])
+  useEffect(() => { load(page, filter, userFilter, search, dateFrom, dateTo) }, [page, filter, userFilter, search, dateFrom, dateTo, load])
 
   useEffect(() => {
     getAdminUsers({ limit: 200 }).then(r => setUsers(r.data.users || [])).catch(() => {})
   }, [])
 
   const changeFilter = (f) => { setFilter(f); setPage(1) }
+  const changeUserFilter = (v) => { setUserFilter(v); setPage(1) }
+  const changeSearch = (v) => { setSearch(v); setPage(1) }
+  const changeDateFrom = (v) => { setDateFrom(v); setPage(1) }
+  const changeDateTo = (v) => { setDateTo(v); setPage(1) }
+  const clearFilters = () => { setUserFilter(''); setSearch(''); setDateFrom(''); setDateTo(''); setPage(1) }
+  const hasActiveFilters = userFilter || search || dateFrom || dateTo
 
   const openRemittance = (r) => {
     setSelected(r)
@@ -112,7 +129,10 @@ export default function AdminRemittances() {
         <div className="page-header">
           <div>
             <h1 className="page-title">Remittances</h1>
-            <p className="page-subtitle">{fmt(total)} records</p>
+            <p className="page-subtitle">
+              {fmt(total)} records
+              {userFilter ? ` · ${users.find(u => u.user_id === Number(userFilter))?.name}` : ''}
+            </p>
           </div>
           <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
             <Plus size={15} /> Create
@@ -127,6 +147,30 @@ export default function AdminRemittances() {
               {f}
             </button>
           ))}
+        </div>
+
+        <div className="flex gap-2 items-center flex-wrap">
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-grey-400" />
+            <input className="input pl-8 min-w-[200px]" placeholder="Search ref no. or sender…"
+              value={search} onChange={e => changeSearch(e.target.value)} />
+          </div>
+          <div className="relative">
+            <select className="input pr-8 appearance-none min-w-[170px]" value={userFilter} onChange={e => changeUserFilter(e.target.value)}>
+              <option value="">All Users</option>
+              {users.filter(u => u.role !== 'admin').map(u => (
+                <option key={u.user_id} value={u.user_id}>{u.name} ({u.country || 'N/A'})</option>
+              ))}
+            </select>
+            <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-grey-400 pointer-events-none" />
+          </div>
+          <input type="date" className="input min-w-[150px]" value={dateFrom} onChange={e => changeDateFrom(e.target.value)} title="TT date from" />
+          <input type="date" className="input min-w-[150px]" value={dateTo} onChange={e => changeDateTo(e.target.value)} title="TT date to" />
+          {hasActiveFilters && (
+            <button className="btn btn-secondary btn-sm" onClick={clearFilters}>
+              <X size={13} /> Clear
+            </button>
+          )}
         </div>
 
         <div className="card">

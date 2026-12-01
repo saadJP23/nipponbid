@@ -57,10 +57,14 @@ router.get('/my', auth, async (req, res) => {
 
 router.get('/', adminAuth, async (req, res) => {
   try {
-    const { status, page = 1, limit = 25 } = req.query;
+    const { status, user_id, search, date_from, date_to, page = 1, limit = 25 } = req.query;
     let where = '1=1';
     const params = [];
-    if (status) { where += ' AND r.status = ?'; params.push(status); }
+    if (status)  { where += ' AND r.status = ?'; params.push(status); }
+    if (user_id) { where += ' AND r.user_id = ?'; params.push(user_id); }
+    if (search)  { where += ' AND (r.ref_no LIKE ? OR r.sender_name LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
+    if (date_from) { where += ' AND r.tt_date >= ?'; params.push(date_from); }
+    if (date_to)   { where += ' AND r.tt_date <= ?'; params.push(date_to); }
     const offset = (page - 1) * limit;
     const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM remittances r WHERE ${where}`, params);
     const [rows] = await db.query(
