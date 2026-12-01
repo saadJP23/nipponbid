@@ -230,12 +230,144 @@ router.get('/export', adminAuth, async (req, res) => {
 });
 
 const n = (v) => Number(v) || 0;
-const lineTotal = (r) => n(r.bid_price) + n(r.delivery_charges) + n(r.bank_charges) + n(r.commission);
+// Shinchuo's own commission only counts toward the row/bill total on Shinchuo's bill —
+// clients are never billed for Shinchuo's cut, just their own commission.
+const rowTotal = (r, includeShinchuo) =>
+  n(r.bid_price) + n(r.delivery_charges) + n(r.bank_charges) + (includeShinchuo ? n(r.shinchuo_commission) : 0) + n(r.commission);
+const lineTotal = (r) => rowTotal(r, false);
 const totalCommission = (r) => n(r.shinchuo_commission) + n(r.commission);
 const headerStyle = (row) => {
   row.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1A1A2E' } };
 };
+
+// Matches the hand-maintained "Parts bill.xlsx" template's exact colors/layout.
+const BILL_COLORS = {
+  gray: 'FF808080',
+  sage: 'FF748075',
+  lavender: 'FF889ACB',
+  purple: 'FF8D87A8',
+  tealLight: 'FF75A6AF',
+  teal: 'FF63B09E',
+  yellow: 'FFFFFF00',
+};
+const styleHeaderCell = (cell, hex) => {
+  cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hex } };
+};
+const BANK_DETAILS = [
+  ['BANK', 'YUCHO'],
+  ['BRANCH NAME :', '098'],
+  ['BRANCH NO :', '098'],
+  ['ACOUNT NO :', '05447551'],
+  ['ACCOUNT TYPE :', 'FOTSU'],
+  ['ACOUNT NAME :', 'SYED SAAD UR REHMAN'],
+  ['IN CHARGE :', 'ACCOUNTS DEPT.'],
+];
+
+// Adds the two-sheet "current bill" + "Details" layout shared by the per-client
+// invoice, the Shinchuo reimbursement bill, and the per-client statement. `rows` must
+// carry `user_name` and must already be ordered/grouped by buyer. `includeShinchuo`
+// adds the SHINCHUO COMMISION column (and folds it into TOTAL) — Shinchuo's bill only,
+// never a client's. `sheetNames` lets callers avoid a name clash with their own sheets.
+function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 'current bill', details: 'Details' }) {
+  // --- current bill: one row per purchase, grouped by buyer with a merged G.TOTAL ---
+  const summary = workbook.addWorksheet(sheetNames.summary);
+  summary.columns = [
+    { width: 6 }, { width: 20 }, { width: 28 }, { width: 26 }, { width: 22 }, { width: 16 }, { width: 16 },
+  ];
+  const summaryHeader = summary.getRow(1);
+  summaryHeader.values = ['NO', 'BUYER', 'PUT IN', 'ITEM', 'AUCIONS ID', 'TOTAL', 'G.TOTAL'];
+  [1, 2, 3, 4, 5].forEach(c => styleHeaderCell(summaryHeader.getCell(c), BILL_COLORS.gray));
+  styleHeaderCell(summaryHeader.getCell(6), BILL_COLORS.teal);
+  styleHeaderCell(summaryHeader.getCell(7), BILL_COLORS.teal);
+
+  let r = 2;
+  let grandTotal = 0;
+  let i = 0;
+  while (i < rows.length) {
+    const buyer = rows[i].user_name;
+    const startRow = r;
+    let groupTotal = 0;
+    while (i < rows.length && rows[i].user_name === buyer) {
+      const row = summary.getRow(r);
+      const total = rowTotal(rows[i], includeShinchuo);
+      groupTotal += total;
+      grandTotal += total;
+      row.font = { bold: true };
+      row.values = [r - 1, buyer, rows[i].chassis || '', rows[i].part_name, rows[i].auction_id || '', total];
+      row.getCell(6).numFmt = '¥#,##0';
+      i++; r++;
+    }
+    const endRow = r - 1;
+    if (endRow > startRow) summary.mergeCells(`G${startRow}:G${endRow}`);
+    const gcell = summary.getCell(`G${startRow}`);
+    gcell.value = groupTotal;
+    gcell.numFmt = '¥#,##0';
+    gcell.font = { bold: true };
+  }
+
+  const totalRow = r + 1;
+  summary.mergeCells(`G${totalRow}:G${totalRow + 1}`);
+  const totalCell = summary.getCell(`G${totalRow}`);
+  totalCell.value = grandTotal;
+  totalCell.numFmt = '¥#,##0';
+  totalCell.font = { bold: true };
+  totalCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BILL_COLORS.yellow } };
+
+  const bankStart = totalRow + 4;
+  BANK_DETAILS.forEach((pair, idx) => {
+    const row = summary.getRow(bankStart + idx);
+    row.getCell(3).value = pair[0];
+    row.getCell(3).font = { bold: true };
+    row.getCell(4).value = pair[1];
+    row.getCell(4).font = { bold: true };
+  });
+
+  // --- Details: full line-item breakdown ---
+  const details = workbook.addWorksheet(sheetNames.details);
+  const headers = [
+    'NO', 'DATE', 'BUYER', 'PARTICULAR', 'UNITS', 'SENT TO', 'ITEM', 'PUT IN', 'AUCIONS ID',
+    'CARRIER', 'TRACKING', 'STATUS', 'PURCHASED PRICE', 'DELIVERY CHARGES', 'BANK CHARGES',
+  ];
+  if (includeShinchuo) headers.push('SHINCHUO COMMISION');
+  headers.push('COMMISION', 'TOTAL');
+
+  const colorFor = (header) => ({
+    'STATUS': BILL_COLORS.sage,
+    'PURCHASED PRICE': BILL_COLORS.sage,
+    'DELIVERY CHARGES': BILL_COLORS.lavender,
+    'BANK CHARGES': BILL_COLORS.purple,
+    'SHINCHUO COMMISION': BILL_COLORS.purple,
+    'COMMISION': BILL_COLORS.tealLight,
+    'TOTAL': BILL_COLORS.teal,
+  }[header] || BILL_COLORS.gray);
+
+  details.columns = headers.map(() => ({ width: 18 }));
+  const detailsHeaderRow = details.getRow(1);
+  detailsHeaderRow.values = headers;
+  headers.forEach((h, idx) => styleHeaderCell(detailsHeaderRow.getCell(idx + 1), colorFor(h)));
+
+  const moneyStartCol = headers.indexOf('PURCHASED PRICE') + 1;
+
+  rows.forEach((row, idx) => {
+    const rr = details.getRow(2 + idx);
+    const values = [
+      idx + 1, row.created_at ? new Date(row.created_at) : null, row.user_name, row.platform_name || '',
+      row.quantity || '', row.delivered_to || '', row.part_name, row.chassis || '', row.auction_id || '',
+      row.delivery_company || '', row.tracking_no || '', row.delivery_status || '',
+      n(row.bid_price), n(row.delivery_charges), n(row.bank_charges),
+    ];
+    if (includeShinchuo) values.push(n(row.shinchuo_commission));
+    values.push(n(row.commission), rowTotal(row, includeShinchuo));
+    rr.values = values;
+    rr.font = { bold: true };
+    rr.getCell(2).numFmt = 'dd-mmm-yyyy';
+    for (let c = moneyStartCol; c <= headers.length; c++) rr.getCell(c).numFmt = '¥#,##0';
+  });
+
+  return grandTotal;
+}
 
 // Generates the "Current Bill" / proforma invoice for one client — everything of theirs
 // not yet billed — then marks those rows billed so they drop into history next time.
@@ -251,48 +383,10 @@ router.post('/bill-client/:userId', adminAuth, async (req, res) => {
     );
     if (!rows.length) return res.status(400).json({ message: 'Nothing unbilled for this client' });
 
-    const grandTotal = rows.reduce((s, r) => s + lineTotal(r), 0);
-    const invoiceNo = `${(user.name || 'CLIENT').split(' ')[0].toUpperCase().slice(0, 8)}-${Date.now().toString().slice(-5)}`;
-
+    const taggedRows = rows.map(r => ({ ...r, user_name: user.name }));
     const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Current Bill');
-    sheet.columns = [
-      { width: 5 }, { width: 14 }, { width: 25 }, { width: 18 }, { width: 18 },
-      { width: 14 }, { width: 8 }, { width: 16 }, { width: 14 }, { width: 14 },
-      { width: 14 }, { width: 14 }, { width: 14 },
-    ];
-
-    sheet.mergeCells('A1:E1');
-    sheet.getCell('A1').value = 'PROFORMA INVOICE';
-    sheet.getCell('A1').font = { bold: true, size: 16 };
-
-    sheet.getCell('A3').value = 'TO:'; sheet.getCell('B3').value = user.name;
-    sheet.getCell('A4').value = 'INVOICE NO:'; sheet.getCell('B4').value = invoiceNo;
-    sheet.getCell('A5').value = 'INVOICE DATE:'; sheet.getCell('B5').value = new Date(); sheet.getCell('B5').numFmt = 'dd-mmm-yyyy';
-    sheet.getCell('A6').value = 'TOTAL AMOUNT:'; sheet.getCell('A6').font = { bold: true };
-    sheet.getCell('B6').value = grandTotal; sheet.getCell('B6').numFmt = '¥#,##0'; sheet.getCell('B6').font = { bold: true };
-
-    const headerRowNum = 8;
-    sheet.getRow(headerRowNum).values = ['NO', 'DATE', 'PART NAME', 'CHASSIS', 'DELIVERED TO', 'PLATFORM', 'QTY', 'AUCTION ID', 'BID PRICE', 'DELIVERY', 'BANK', 'COMMISSION', 'TOTAL'];
-    headerStyle(sheet.getRow(headerRowNum));
-
-    rows.forEach((r, i) => {
-      const row = sheet.getRow(headerRowNum + 1 + i);
-      row.values = [
-        i + 1, r.created_at ? new Date(r.created_at) : null, r.part_name, r.chassis || '', r.delivered_to || '',
-        r.platform_name || '', r.quantity, r.auction_id || '',
-        n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), n(r.commission), lineTotal(r),
-      ];
-      row.getCell(2).numFmt = 'dd-mmm-yyyy';
-      [9, 10, 11, 12, 13].forEach(c => { row.getCell(c).numFmt = '¥#,##0'; });
-    });
-
-    const totalRowNum = headerRowNum + 1 + rows.length + 1;
-    sheet.getCell(`L${totalRowNum}`).value = 'G.TOTAL';
-    sheet.getCell(`L${totalRowNum}`).font = { bold: true };
-    sheet.getCell(`M${totalRowNum}`).value = grandTotal;
-    sheet.getCell(`M${totalRowNum}`).numFmt = '¥#,##0';
-    sheet.getCell(`M${totalRowNum}`).font = { bold: true };
+    addBillSheets(workbook, taggedRows, false);
+    const invoiceNo = `${(user.name || 'CLIENT').split(' ')[0].toUpperCase().slice(0, 8)}-${Date.now().toString().slice(-5)}`;
 
     await db.query('UPDATE parts_purchases SET billed_to_client = true WHERE user_id = ? AND billed_to_client = false', [userId]);
 
@@ -312,41 +406,12 @@ router.post('/bill-shinchuo', adminAuth, async (req, res) => {
     const [rows] = await db.query(
       `SELECT p.*, u.name AS user_name
        FROM parts_purchases p JOIN users u ON u.user_id = p.user_id
-       WHERE p.billed_to_shinchuo = false ORDER BY p.created_at ASC`
+       WHERE p.billed_to_shinchuo = false ORDER BY u.name ASC, p.created_at ASC`
     );
     if (!rows.length) return res.status(400).json({ message: 'Nothing unbilled to Shinchuo' });
 
-    const grandTotal = rows.reduce((s, r) => s + lineTotal(r), 0);
-
     const workbook = new ExcelJS.Workbook();
-
-    const summary = workbook.addWorksheet('current bill');
-    summary.columns = [{ width: 5 }, { width: 20 }, { width: 18 }, { width: 25 }, { width: 16 }, { width: 14 }, { width: 14 }];
-    summary.getRow(1).values = ['NO', 'BUYER', 'PUT IN', 'ITEM', 'AUCTIONS ID', 'TOTAL', 'G.TOTAL'];
-    headerStyle(summary.getRow(1));
-    rows.forEach((r, i) => {
-      const row = summary.getRow(2 + i);
-      row.values = [i + 1, r.user_name, r.chassis || '', r.part_name, r.auction_id || '', lineTotal(r), i === 0 ? grandTotal : null];
-      row.getCell(6).numFmt = '¥#,##0';
-      if (i === 0) row.getCell(7).numFmt = '¥#,##0';
-    });
-
-    const details = workbook.addWorksheet('Details');
-    details.columns = [
-      { width: 5 }, { width: 14 }, { width: 20 }, { width: 25 }, { width: 18 }, { width: 18 },
-      { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 16 }, { width: 14 },
-    ];
-    details.getRow(1).values = ['NO', 'DATE', 'BUYER', 'ITEM', 'CHASSIS', 'AUCTIONS ID', 'DELIVERY COMPANY', 'TRACKING', 'PURCHASED PRICE', 'DELIVERY CHARGES', 'BANK CHARGES', 'COMMISSION', 'SHINCHUO COMMISSION', 'TOTAL'];
-    headerStyle(details.getRow(1));
-    rows.forEach((r, i) => {
-      const row = details.getRow(2 + i);
-      row.values = [
-        i + 1, r.created_at ? new Date(r.created_at) : null, r.user_name, r.part_name, r.chassis || '', r.auction_id || '',
-        r.delivery_company || '', r.tracking_no || '', n(r.bid_price), n(r.delivery_charges), n(r.bank_charges), n(r.commission), n(r.shinchuo_commission), lineTotal(r),
-      ];
-      row.getCell(2).numFmt = 'dd-mmm-yyyy';
-      [9, 10, 11, 12, 13, 14].forEach(c => { row.getCell(c).numFmt = '¥#,##0'; });
-    });
+    addBillSheets(workbook, rows, true);
 
     await db.query('UPDATE parts_purchases SET billed_to_shinchuo = true WHERE billed_to_shinchuo = false');
 
@@ -381,28 +446,9 @@ router.get('/statement/:userId', adminAuth, async (req, res) => {
 
     const workbook = new ExcelJS.Workbook();
 
-    // --- Current Bill sheet ---
-    const unbilled = purchaseRows.filter(r => !r.billed_to_client);
-    const currentBill = workbook.addWorksheet('Current Bill');
-    currentBill.columns = [{ width: 5 }, { width: 18 }, { width: 25 }, { width: 16 }, { width: 14 }];
-    currentBill.getRow(1).values = ['NO', 'CHASSIS', 'ITEM', 'AUCTION ID', 'TOTAL'];
-    headerStyle(currentBill.getRow(1));
-    let billTotal = 0;
-    unbilled.forEach((r, i) => {
-      const t = lineTotal(r);
-      billTotal += t;
-      const row = currentBill.getRow(2 + i);
-      row.values = [i + 1, r.chassis || '', r.part_name, r.auction_id || '', t];
-      row.getCell(5).numFmt = '¥#,##0';
-    });
-    if (unbilled.length) {
-      const totalRow = currentBill.getRow(2 + unbilled.length + 1);
-      totalRow.getCell(4).value = 'TOTAL';
-      totalRow.getCell(4).font = { bold: true };
-      totalRow.getCell(5).value = billTotal;
-      totalRow.getCell(5).numFmt = '¥#,##0';
-      totalRow.getCell(5).font = { bold: true };
-    }
+    // --- Current Bill + Details sheets: unbilled purchases, same layout as the client/Shinchuo bills ---
+    const unbilled = purchaseRows.filter(r => !r.billed_to_client).map(r => ({ ...r, user_name: user.name }));
+    if (unbilled.length) addBillSheets(workbook, unbilled, false);
 
     // --- Data sheet: chronological purchases + payments with a running balance ---
     const events = [
