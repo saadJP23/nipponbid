@@ -358,8 +358,12 @@ function addBillSheets(workbook, rows, includeShinchuo, sheetNames = { summary: 
       row.delivery_company || '', row.tracking_no || '', row.delivery_status || '',
       n(row.bid_price), n(row.delivery_charges), n(row.bank_charges),
     ];
-    if (includeShinchuo) values.push(n(row.shinchuo_commission));
-    values.push(n(row.commission), rowTotal(row, includeShinchuo));
+    if (includeShinchuo) {
+      values.push(n(row.shinchuo_commission), n(row.commission));
+    } else {
+      values.push(totalCommission(row));
+    }
+    values.push(rowTotal(row, includeShinchuo));
     rr.values = values;
     rr.font = { bold: true };
     rr.getCell(2).numFmt = 'dd-mmm-yyyy';
